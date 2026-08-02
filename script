@@ -1,0 +1,95 @@
+local ImGui = loadstring(game:HttpGet('https://github.com/depthso/Roblox-ImGUI/raw/main/ImGui.lua'))()
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local IceHoles = workspace.IceHoles
+local root = workspace:FindFirstChild(Players.LocalPlayer.Name).HumanoidRootPart
+local FishGame12 = ReplicatedStorage.Remotes.FishGame12
+local Fishing = ReplicatedStorage.Remotes.Fishing
+
+local fishing = false
+local lastCast = 0
+local autoEnabled = false
+
+local function CastLine()
+    if not autoEnabled then return end
+    for _, value in ipairs(IceHoles:GetChildren()) do
+        local interact = value:FindFirstChild("Interact", true)
+        if interact then
+            local distance = (interact.Position - root.Position).Magnitude
+            local prompt = interact:FindFirstChildOfClass("ProximityPrompt")
+            if prompt and distance < prompt.MaxActivationDistance then
+                fireproximityprompt(interact.ProximityPrompt)
+                lastCast = tick()
+                break
+            end
+        end
+    end
+end
+
+local sessionId = nil
+local stopRemote = nil
+
+Fishing.OnClientEvent:Connect(function(p3, p4, u5)
+    stopRemote = u5
+end)
+
+FishGame12.OnClientEvent:Connect(function(signal, ...)
+    if signal == "Start" then
+        fishing = true
+        local pole
+        pole, sessionId = ...
+    end
+    if signal == "FishOnLine" then
+        if not fishing or not autoEnabled then return end
+        local clicks = {}
+        local t = tick()
+        for i = 1, 6 do
+            t = t + 0.08
+            table.insert(clicks, t)
+        end
+        FishGame12:FireServer({ Clicks = clicks }, sessionId)
+        stopRemote:FireServer("StopFishing")
+        fishing = false
+        task.wait(0.05)
+        CastLine()
+    end
+    if signal == "Stop" then
+        fishing = false
+    end
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(5)
+        if not fishing and autoEnabled and tick() - lastCast > 10 then
+            CastLine()
+        end
+    end
+end)
+
+-- GUI
+local Window = ImGui:CreateWindow({
+    Title = "AutoFish",
+    Size = UDim2.new(0, 200, 0, 120),
+})
+
+Window:Center()
+
+local Tab = Window:CreateTab({
+    Name = "Main"
+})
+
+Window:ShowTab(Tab)
+
+Tab:Checkbox({
+    Label = "Auto Fish",
+    Value = false,
+    Callback = function(_, value)
+        autoEnabled = value
+
+        if value then
+            CastLine()
+        end
+    end
+})
